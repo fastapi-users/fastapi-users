@@ -638,6 +638,19 @@ class TestUpdateUser:
 
         assert user_manager.on_after_update.called is True
 
+    async def test_email_update_with_different_case(
+        self, user: UserModel, user_manager: UserManagerMock[UserModel]
+    ):
+        new_email = "King.Arthur@camelot.bt"
+        assert new_email != user.email
+        assert new_email.lower() == user.email.lower()
+        user_update = UserUpdate(email=new_email)
+        updated_user = await user_manager.update(user_update, user, safe=True)
+
+        assert updated_user.email == new_email
+
+        assert user_manager.on_after_update.called is True
+
 
 @pytest.mark.asyncio
 @pytest.mark.manager

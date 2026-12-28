@@ -669,11 +669,15 @@ class BaseUserManager(Generic[models.UP, models.ID]):
         for field, value in update_dict.items():
             if field == "email" and value != user.email:
                 try:
-                    await self.get_by_email(value)
-                    raise exceptions.UserAlreadyExists()
+                    existing_user = await self.get_by_email(value)
                 except exceptions.UserNotExists:
-                    validated_update_dict["email"] = value
-                    validated_update_dict["is_verified"] = False
+                    existing_user = None
+                # E-mail lookup is case-insensitive: the match can be the
+                # user being updated, e.g. when only the case changes.
+                if existing_user is not None and existing_user.id != user.id:
+                    raise exceptions.UserAlreadyExists()
+                validated_update_dict["email"] = value
+                validated_update_dict["is_verified"] = False
             elif field == "password" and value is not None:
                 await self.validate_password(value, user)
                 validated_update_dict["hashed_password"] = self.password_helper.hash(
