@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 
-from fastapi_users import models
+from fastapi_users import exceptions, models
 from fastapi_users.authentication import AuthenticationBackend, Authenticator, Strategy
 from fastapi_users.manager import BaseUserManager, UserManagerDependency
 from fastapi_users.openapi import OpenAPIResponseType
@@ -53,6 +53,12 @@ def get_auth_router(
         strategy: Strategy[models.UP, models.ID] = Depends(backend.get_strategy),
     ):
         user = await user_manager.authenticate(credentials)
+
+        if user is not None:
+            try:
+                user = await user_manager.get(user.id)
+            except exceptions.UserNotExists:
+                user = None
 
         if user is None or not user.is_active:
             raise HTTPException(

@@ -1,5 +1,7 @@
+import dataclasses
 from collections.abc import AsyncGenerator
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -178,6 +180,52 @@ class TestLogin:
     ):
         client, _ = test_app_client
         data = {"username": "percival@camelot.bt", "password": "angharad"}
+        response = await client.post(path, data=data)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        data = cast(dict[str, Any], response.json())
+        assert data["detail"] == ErrorCode.LOGIN_BAD_CREDENTIALS
+        assert user_manager.on_after_login.called is False
+
+    async def test_user_deactivated_during_authentication(
+        self,
+        path,
+        test_app_client: tuple[httpx.AsyncClient, bool],
+        user_manager,
+        user: UserModel,
+        mock_user_db,
+        mocker,
+    ):
+        client, _ = test_app_client
+        stale_user = dataclasses.replace(user)
+        inactive_user = dataclasses.replace(user, is_active=False)
+        mocker.patch.object(
+            user_manager, "authenticate", new=AsyncMock(return_value=stale_user)
+        )
+        mocker.patch.object(
+            mock_user_db, "get", new=AsyncMock(return_value=inactive_user)
+        )
+        data = {"username": user.email, "password": "guinevere"}
+        response = await client.post(path, data=data)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        data = cast(dict[str, Any], response.json())
+        assert data["detail"] == ErrorCode.LOGIN_BAD_CREDENTIALS
+        assert user_manager.on_after_login.called is False
+
+    async def test_user_deleted_during_authentication(
+        self,
+        path,
+        test_app_client: tuple[httpx.AsyncClient, bool],
+        user_manager,
+        user: UserModel,
+        mock_user_db,
+        mocker,
+    ):
+        client, _ = test_app_client
+        mocker.patch.object(
+            user_manager, "authenticate", new=AsyncMock(return_value=user)
+        )
+        mocker.patch.object(mock_user_db, "get", new=AsyncMock(return_value=None))
+        data = {"username": user.email, "password": "guinevere"}
         response = await client.post(path, data=data)
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         data = cast(dict[str, Any], response.json())
